@@ -9,12 +9,12 @@ import (
 )
 
 type Config struct {
-	HTTPAddr      string `env:"HTTP_ADDR" default:":8080"`
-	RedisAddr     string `env:"REDIS_ADDR" default:"redis:6379"`
-	RedisPassword string `env:"REDIS_PASSWORD" default:""`
-	RedisDB       int64  `env:"REDIS_DB" default:"0"`
-	TGBotToken    string `env:"TG_BOT_TOKEN"`
-	TGChatID      int64  `env:"TG_CHAT_ID"`
+	HTTPAddr      string  `env:"HTTP_ADDR" default:":8080"`
+	RedisAddr     string  `env:"REDIS_ADDR" default:"redis:6379"`
+	RedisPassword string  `env:"REDIS_PASSWORD" default:""`
+	RedisDB       int64   `env:"REDIS_DB" default:"0"`
+	TGBotToken    string  `env:"TG_BOT_TOKEN"`
+	TGChatIDs     []int64 `env:"TG_CHAT_ID"`
 }
 
 func ReadConfig() (*Config, error) {
@@ -30,7 +30,15 @@ func ReadConfig() (*Config, error) {
 	if cfg.TGBotToken == "" {
 		return nil, fmt.Errorf("TG_BOT_TOKEN is required")
 	}
-	if cfg.TGChatID == 0 {
+
+	ids := make([]int64, 0, len(cfg.TGChatIDs))
+	for _, id := range cfg.TGChatIDs {
+		if id != 0 {
+			ids = append(ids, id)
+		}
+	}
+	cfg.TGChatIDs = ids
+	if len(cfg.TGChatIDs) == 0 {
 		return nil, fmt.Errorf("TG_CHAT_ID is required")
 	}
 

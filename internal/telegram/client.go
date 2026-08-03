@@ -22,29 +22,33 @@ import (
 const maxTelegramLen = 4096
 
 type Client struct {
-	bot    *bot.Bot
-	chatID int64
+	bot     *bot.Bot
+	chatIDs []int64
 }
 
-func New(token string, chatID int64) (*Client, error) {
+func New(token string, chatIDs []int64) (*Client, error) {
 	b, err := bot.New(token)
 	if err != nil {
 		return nil, fmt.Errorf("create telegram bot: %w", err)
 	}
-	return &Client{bot: b, chatID: chatID}, nil
+	ids := make([]int64, len(chatIDs))
+	copy(ids, chatIDs)
+	return &Client{bot: b, chatIDs: ids}, nil
 }
 
 func (c *Client) Send(ctx context.Context, msg store.Message) {
 	text := formatHTML(msg)
-	if _, err := c.bot.SendMessage(ctx, &bot.SendMessageParams{
-		ChatID:    c.chatID,
-		Text:      text,
-		ParseMode: models.ParseModeHTML,
-		LinkPreviewOptions: &models.LinkPreviewOptions{
-			IsDisabled: bot.True(),
-		},
-	}); err != nil {
-		log.Printf("telegram send error (topic=%s): %v", msg.Topic, err)
+	for _, chatID := range c.chatIDs {
+		if _, err := c.bot.SendMessage(ctx, &bot.SendMessageParams{
+			ChatID:    chatID,
+			Text:      text,
+			ParseMode: models.ParseModeHTML,
+			LinkPreviewOptions: &models.LinkPreviewOptions{
+				IsDisabled: bot.True(),
+			},
+		}); err != nil {
+			log.Printf("telegram send error (topic=%s chat=%d): %v", msg.Topic, chatID, err)
+		}
 	}
 }
 

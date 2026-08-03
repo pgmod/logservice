@@ -38,7 +38,7 @@ func run() error {
 		return err
 	}
 
-	tg, err := telegram.New(cfg.TGBotToken, cfg.TGChatID)
+	tg, err := telegram.New(cfg.TGBotToken, cfg.TGChatIDs)
 	if err != nil {
 		return err
 	}
