@@ -15,6 +15,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -142,7 +143,6 @@ func (r *tgRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindThematicBreak, r.renderThematicBreak)
 	reg.Register(ast.KindHTMLBlock, r.renderSkip)
 	reg.Register(ast.KindRawHTML, r.renderSkip)
-	_ = atom.A // keep import stable if needed; no-op safeguard
 }
 
 func (r *tgRenderer) renderDocument(w util.BufWriter, _ []byte, _ ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -237,16 +237,13 @@ func (r *tgRenderer) renderLink(w util.BufWriter, _ []byte, node ast.Node, enter
 	return ast.WalkContinue, nil
 }
 
-func (r *tgRenderer) renderAutoLink(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *tgRenderer) renderAutoLink(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.AutoLink)
-	url := string(n.URL(nil))
-	if url == "" {
-		url = string(n.Protocol)
-	}
-	label := html.EscapeString(string(n.Label(nil)))
+	url := string(n.URL(source))
+	label := html.EscapeString(string(n.Label(source)))
 	if label == "" {
 		label = html.EscapeString(url)
 	}
@@ -254,30 +251,23 @@ func (r *tgRenderer) renderAutoLink(w util.BufWriter, _ []byte, node ast.Node, e
 	return ast.WalkContinue, nil
 }
 
-func (r *tgRenderer) renderImage(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *tgRenderer) renderImage(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.Image)
 	url := html.EscapeString(string(n.Destination))
-	alt := ""
-	if n.FirstChild() != nil {
-		var b strings.Builder
-		_ = ast.Walk(n, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-			if !entering {
-				return ast.WalkContinue, nil
-			}
-			if t, ok := node.(*ast.Text); ok {
-				b.WriteString(string(t.Segment.Value(nil)))
-			}
-			return ast.WalkContinue, nil
-		})
-		alt = b.String()
+	var alt strings.Builder
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		if t, ok := c.(*ast.Text); ok {
+			alt.WriteString(string(t.Segment.Value(source)))
+		}
 	}
-	if alt == "" {
-		alt = "image"
+	label := alt.String()
+	if label == "" {
+		label = "image"
 	}
-	_, _ = io.WriteString(w, `<a href="`+url+`">`+html.EscapeString(alt)+`</a>`)
+	_, _ = io.WriteString(w, `<a href="`+url+`">`+html.EscapeString(label)+`</a>`)
 	return ast.WalkSkipChildren, nil
 }
 
@@ -305,7 +295,7 @@ func (r *tgRenderer) renderCodeBlock(w util.BufWriter, source []byte, node ast.N
 	return ast.WalkContinue, nil
 }
 
-func writeCodeBlock(w util.BufWriter, source []byte, lines *ast.Segments) {
+func writeCodeBlock(w util.BufWriter, source []byte, lines *text.Segments) {
 	_, _ = io.WriteString(w, "<pre>")
 	for i := 0; i < lines.Len(); i++ {
 		line := lines.At(i)
