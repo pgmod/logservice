@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>logservice</title>
+  <style>
+    :root {
+      --bg: #111;
+      --fg: #e8e8e8;
+      --muted: #888;
+      --line: #2a2a2a;
+      --accent: #6cf;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      gap: .5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    h1 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0 1rem 0 0;
+      color: var(--accent);
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 12rem;
+      max-width: 24rem;
+      background: #1a1a1a;
+      border: 1px solid var(--line);
+      color: var(--fg);
+      padding: .45rem .6rem;
+      font: inherit;
+    }
+    button {
+      background: #222;
+      border: 1px solid var(--line);
+      color: var(--fg);
+      padding: .45rem .9rem;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    #status {
+      color: var(--muted);
+      margin-left: .5rem;
+    }
+    main { padding: 1rem 1.25rem 2rem; }
+    .empty { color: var(--muted); }
+    .msg {
+      border-bottom: 1px solid var(--line);
+      padding: .85rem 0;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: .85rem;
+      margin-bottom: .35rem;
+    }
+    .title { color: var(--accent); font-weight: 600; }
+    .body {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>logservice</h1>
+    <form id="form">
+      <input id="topic" type="text" placeholder="имя ветки" autocomplete="off" required>
+      <button type="submit">Показать</button>
+    </form>
+    <span id="status"></span>
+  </header>
+  <main id="list" class="empty">Введите имя ветки</main>
+  <script>
+    const form = document.getElementById('form');
+    const topicInput = document.getElementById('topic');
+    const list = document.getElementById('list');
+    const status = document.getElementById('status');
+
+    function fmtTime(unix) {
+      return new Date(unix * 1000).toLocaleString();
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function load(topic) {
+      status.textContent = 'загрузка…';
+      list.className = '';
+      try {
+        const res = await fetch('/api/messages?topic=' + encodeURIComponent(topic));
+        if (!res.ok) {
+          throw new Error(await res.text() || res.statusText);
+        }
+        const msgs = await res.json();
+        if (!msgs.length) {
+          list.className = 'empty';
+          list.textContent = 'Нет сообщений в ветке «' + topic + '»';
+          status.textContent = '0';
+          return;
+        }
+        list.innerHTML = msgs.map(m => {
+          const tags = (m.tags || []).join(', ');
+          const title = m.title ? '<span class="title">' + escapeHtml(m.title) + '</span> · ' : '';
+          return '<article class="msg">' +
+            '<div class="meta">' + title + escapeHtml(fmtTime(m.time)) +
+            ' · p' + escapeHtml(m.priority) +
+            (tags ? ' · ' + escapeHtml(tags) : '') +
+            '</div>' +
+            '<div class="body">' + escapeHtml(m.message) + '</div>' +
+            '</article>';
+        }).join('');
+        status.textContent = msgs.length + ' сообщ.';
+      } catch (e) {
+        list.className = 'empty';
+        list.textContent = 'Ошибка: ' + e.message;
+        status.textContent = '';
+      }
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const topic = topicInput.value.trim();
+      if (!topic) return;
+      const url = new URL(location.href);
+      url.searchParams.set('topic', topic);
+      history.replaceState(null, '', url);
+      load(topic);
+    });
+
+    const initial = new URLSearchParams(location.search).get('topic');
+    if (initial) {
+      topicInput.value = initial;
+      load(initial);
+    }
+  </script>
+</body>
+</html>

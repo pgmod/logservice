@@ -1,0 +1,25 @@
+services:
+  logservice:
+    container_name: logservice
+    image: ghcr.io/pgmod/logservice:latest
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    networks:
+      - shared
+
+networks:
+  shared:
+    external: true
+
