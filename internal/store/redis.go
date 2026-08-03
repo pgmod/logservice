@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	maxMessages   = 300
-	keyBranches   = "logservice:branches"
-	keyMsgPrefix  = "logservice:branch:"
-	keyMsgSuffix  = ":messages"
+	maxMessages  = 300
+	keyBranches  = "logservice:branches"
+	keyMsgPrefix = "logservice:branch:"
+	keyMsgSuffix = ":messages"
 )
 
 type Message struct {
@@ -20,10 +20,12 @@ type Message struct {
 	Time     int64    `json:"time"`
 	Topic    string   `json:"topic"`
 	Message  string   `json:"message"`
-	Title    string   `json:"title"`
+	Title    string   `json:"title,omitempty"`
+	Click    string   `json:"click,omitempty"`
+	Attach   string   `json:"attach,omitempty"`
 	Priority int64    `json:"priority"`
-	Tags     []string `json:"tags"`
-	Markdown bool     `json:"markdown"`
+	Tags     []string `json:"tags,omitempty"`
+	Markdown bool     `json:"markdown,omitempty"`
 }
 
 type Store struct {

@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    depends_on:
+      - redis
     deploy:
       resources:
         limits:
@@ -19,7 +21,23 @@ services:
     networks:
       - shared
 
+  redis:
+    container_name: logservice-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    networks:
+      - shared
+
 networks:
   shared:
     external: true
-
