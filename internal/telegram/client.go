@@ -55,20 +55,23 @@ func (c *Client) Send(ctx context.Context, msg store.Message) {
 func formatHTML(msg store.Message) string {
 	var b strings.Builder
 
+	emojis, plainTags := splitTags(msg.Tags)
+	if emojis != "" {
+		b.WriteString(emojis)
+		b.WriteString(" ")
+	}
+
 	if msg.Title != "" {
 		b.WriteString("<b>")
 		b.WriteString(html.EscapeString(msg.Title))
 		b.WriteString("</b>\n")
 	}
 
-	meta := make([]string, 0, 4)
+	meta := make([]string, 0, 2)
 	meta = append(meta, "<code>"+html.EscapeString(msg.Topic)+"</code>")
-	if label := priorityLabel(msg.Priority); label != "" {
-		meta = append(meta, html.EscapeString(label))
-	}
-	if len(msg.Tags) > 0 {
-		escaped := make([]string, 0, len(msg.Tags))
-		for _, tag := range msg.Tags {
+	if len(plainTags) > 0 {
+		escaped := make([]string, 0, len(plainTags))
+		for _, tag := range plainTags {
 			escaped = append(escaped, html.EscapeString(tag))
 		}
 		meta = append(meta, strings.Join(escaped, ", "))
@@ -92,21 +95,16 @@ func formatHTML(msg store.Message) string {
 	return truncatePlain(out, maxTelegramLen)
 }
 
-func priorityLabel(p int64) string {
-	switch p {
-	case 1:
-		return "min"
-	case 2:
-		return "low"
-	case 3:
-		return ""
-	case 4:
-		return "high"
-	case 5:
-		return "urgent"
-	default:
-		return fmt.Sprintf("p%d", p)
+func splitTags(tags []string) (emojis string, plain []string) {
+	var emojiBuilder strings.Builder
+	for _, tag := range tags {
+		if emoji, ok := emojiByTag[tag]; ok {
+			emojiBuilder.WriteString(emoji)
+			continue
+		}
+		plain = append(plain, tag)
 	}
+	return emojiBuilder.String(), plain
 }
 
 func markdownToHTML(src string) string {
