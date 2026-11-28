@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	maxMessages  = 300
-	keyBranches  = "logservice:branches"
-	keyMsgPrefix = "logservice:branch:"
-	keyMsgSuffix = ":messages"
+	maxMessages    = 300
+	keyBranches    = "logservice:branches"
+	keyInitialized = "logservice:initialized"
+	keyMsgPrefix   = "logservice:branch:"
+	keyMsgSuffix   = ":messages"
 )
 
 type Message struct {
@@ -72,6 +73,24 @@ func (s *Store) Save(ctx context.Context, msg Message) error {
 		return fmt.Errorf("save message: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) Init(ctx context.Context, topic string) error {
+	pipe := s.rdb.TxPipeline()
+	pipe.SAdd(ctx, keyInitialized, topic)
+	pipe.SAdd(ctx, keyBranches, topic)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return fmt.Errorf("init topic: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) IsInitialized(ctx context.Context, topic string) (bool, error) {
+	ok, err := s.rdb.SIsMember(ctx, keyInitialized, topic).Result()
+	if err != nil {
+		return false, fmt.Errorf("is topic initialized: %w", err)
+	}
+	return ok, nil
 }
 
 func (s *Store) List(ctx context.Context, topic string) ([]Message, error) {

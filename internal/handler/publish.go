@@ -16,14 +16,21 @@ import (
 	"github.com/pgmod/logservice/internal/telegram"
 )
 
+type Store interface {
+	Save(ctx context.Context, msg store.Message) error
+	List(ctx context.Context, topic string) ([]store.Message, error)
+	Init(ctx context.Context, topic string) error
+	IsInitialized(ctx context.Context, topic string) (bool, error)
+}
+
 type Server struct {
-	store *store.Store
+	store Store
 	tg    *telegram.Client
 	mux   *http.ServeMux
 	index []byte
 }
 
-func New(st *store.Store, tg *telegram.Client, indexHTML []byte) *Server {
+func New(st Store, tg *telegram.Client, indexHTML []byte) *Server {
 	s := &Server{store: st, tg: tg, mux: http.NewServeMux(), index: indexHTML}
 	s.mux.HandleFunc("GET /health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/messages", s.handleListMessages)
@@ -53,6 +60,34 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		http.Error(w, "read body failed", http.StatusBadRequest)
+		return
+	}
+
+	trimmedBody := strings.TrimSpace(string(body))
+	if r.Method == http.MethodPost && (trimmedBody == "init" || trimmedBody == `"init"`) {
+		if err := s.store.Init(r.Context(), topic); err != nil {
+			log.Printf("init topic error: %v", err)
+			http.Error(w, "store failed", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ok",
+			"topic":  topic,
+		})
+		return
+	}
+
+	initialized, err := s.store.IsInitialized(r.Context(), topic)
+	if err != nil {
+		log.Printf("check topic initialized error: %v", err)
+		http.Error(w, "store failed", http.StatusInternalServerError)
+		return
+	}
+	if !initialized {
+		http.Error(w, "repository not initialized", http.StatusNotFound)
 		return
 	}
 
@@ -109,7 +144,9 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go s.tg.Send(context.Background(), msg)
+	if s.tg != nil {
+		go s.tg.Send(context.Background(), msg)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -129,6 +166,17 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	topic := strings.TrimSpace(r.URL.Query().Get("topic"))
 	if !validTopic(topic) {
 		http.Error(w, "invalid topic", http.StatusBadRequest)
+		return
+	}
+
+	initialized, err := s.store.IsInitialized(r.Context(), topic)
+	if err != nil {
+		log.Printf("check topic initialized error: %v", err)
+		http.Error(w, "store failed", http.StatusInternalServerError)
+		return
+	}
+	if !initialized {
+		http.Error(w, "repository not initialized", http.StatusNotFound)
 		return
 	}
 
